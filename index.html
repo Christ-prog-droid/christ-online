@@ -1,73 +1,70 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Christ Online - Login</title>
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Christ Online</title>
 </head>
-<body style="font-family: Arial; text-align: center; padding: 40px;">
-  <h2>Christ Online</h2>
-  <p>Enter your email to receive a login link</p>
-  <input id="email" type="email" placeholder="you@example.com" style="padding: 10px; width: 80%; max-width: 300px;">
-  <br><br>
-  <button id="btn" onclick="sendLink()" style="padding: 10px 20px;">Send Login Link</button>
-  <p id="msg"></p>
+<body style="font-family: Arial; padding: 20px; max-width: 400px; margin: auto;">
+<h2>Christ Online</h2>
+<p id="subtitle">Welcome back</p>
 
-  <script>
-    const supabaseUrl = "https://zsfokwpdvucjwzhseesg.supabase.co";
-    const supabaseKey = "sb_publishable_mDvXssQKS3FldQX_WOZdZQ_UmwK7ARl";
-    let supabase = null;
+<input id="email" type="email" placeholder="Email" style="padding: 10px; width: 100%;">
+<br><br>
+<input id="password" type="password" placeholder="Password" style="padding: 10px; width: 100%;">
+<br><br>
+<button id="mainBtn" onclick="submitAuth()" style="padding: 10px 20px;">Login</button>
+<br><br>
+<a href="#" id="switchLink" onclick="switchMode(event)">No account? Create account</a>
+<p id="msg"></p>
 
-    try {
-      supabase = window.supabase.createClient(supabaseUrl, supabaseKey);
-    } catch (e) {
-      document.getElementById("msg").style.color = "red";
-      document.getElementById("msg").textContent = "Could not load login system. Check your internet and refresh.";
-    }
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script>
+const firebaseConfig = {
+  apiKey: "AIzaSyD_XkZRRYgoVhAle0M9xzT7vG2NkcCro-k",
+  authDomain: "christ-online.firebaseapp.com",
+  projectId: "christ-online",
+  storageBucket: "christ-online.firebasestorage.app",
+  messagingSenderId: "881876242960",
+  appId: "1:881876242960:web:84b7d4266ee44919043095"
+};
+firebase.initializeApp(firebaseConfig);
+const auth = firebase.auth();
+let isLogin = true;
 
-    async function sendLink() {
-      alert("Button works");
-      const msg = document.getElementById("msg");
-      const btn = document.getElementById("btn");
-      const email = document.getElementById("email").value.trim();
+auth.onAuthStateChanged(user => {
+  if (user) window.location.href = "dashboard.html";
+});
 
-      if (!email) {
-        msg.style.color = "red";
-        msg.textContent = "Enter your email first.";
-        return;
-      }
-      if (!supabase) {
-        msg.style.color = "red";
-        msg.textContent = "Login system did not load. Refresh the page.";
-        return;
-      }
+function switchMode(e) {
+  e.preventDefault();
+  isLogin = !isLogin;
+  document.getElementById("mainBtn").textContent = isLogin ? "Login" : "Create Account";
+  document.getElementById("switchLink").textContent = isLogin ? "No account? Create account" : "Already have an account? Login";
+  document.getElementById("subtitle").textContent = isLogin ? "Welcome back" : "Create your account";
+}
 
-      btn.disabled = true;
-      msg.style.color = "black";
-      msg.textContent = "Sending...";
-
-      const { error } = await supabase.auth.signInWithOtp({
-        email: email,
-        options: { emailRedirectTo: window.location.origin + "/dashboard.html" }
-      });
-
-      btn.disabled = false;
-
-      if (error) {
-        msg.style.color = "red";
-        msg.textContent = error.message;
-      } else {
-        msg.style.color = "green";
-        msg.textContent = "Check your email for the login link.";
-      }
-    }
-
-    if (supabase) {
-      supabase.auth.getSession().then(({ data }) => {
-        if (data.session) window.location.href = "dashboard.html";
-      });
-    }
-  </script>
+async function submitAuth() {
+  const email = document.getElementById("email").value.trim();
+  const password = document.getElementById("password").value;
+  const msg = document.getElementById("msg");
+  if (!email || password.length < 6) {
+    msg.style.color = "red";
+    msg.textContent = "Enter email and a password of 6+ characters.";
+    return;
+  }
+  msg.style.color = "black";
+  msg.textContent = isLogin ? "Logging in..." : "Creating account...";
+  try {
+    if (isLogin) await auth.signInWithEmailAndPassword(email, password);
+    else await auth.createUserWithEmailAndPassword(email, password);
+    window.location.href = "dashboard.html";
+  } catch (e) {
+    msg.style.color = "red";
+    msg.textContent = e.message.replace("Firebase: ", "");
+  }
+}
+</script>
 </body>
 </html>
