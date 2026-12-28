@@ -16,13 +16,26 @@
   <option>Photocopy</option>
   <option>Scanning</option>
   <option>Lamination</option>
-  <option>Binding</option>
-  <option>Typing</option>
   <option>Online Registration</option>
   <option>CAC Registration</option>
+  <option>Banner</option>
+  <option>Assignment</option>
+  <option>Opay Cards</option>
+  <option>Graphics</option>
+  <option>Binding</option>
+  <option>Typing</option>
   <option>Other</option>
 </select>
 <br><br>
+
+<div id="pagesGroup">
+  <label>Number of pages</label>
+  <input type="number" id="pages" value="1" min="1" style="padding:10px; width:100%;">
+  <br><br>
+</div>
+
+<p id="pricePreview" style="font-weight:bold;"></p>
+
 <textarea id="description" placeholder="Describe your task" style="padding: 10px; width: 100%; height: 80px;"></textarea>
 <br><br>
 <button id="submitBtn" onclick="submitTask()" style="padding: 10px 20px;">Submit Task</button>
@@ -48,6 +61,29 @@ const auth = firebase.auth();
 const db = firebase.firestore();
 let currentUser = null;
 
+function calculatePrice(service, pages) {
+  pages = parseInt(pages) || 1;
+  if (service === "Printing") return Math.floor(pages/5)*450 + (pages%5)*100;
+  if (service === "Photocopy") return Math.floor(pages/5)*200 + (pages%5)*50;
+  if (service === "Lamination") return 500;
+  if (service === "Online Registration") return 1600;
+  if (service === "Scanning") return 150;
+  return null;
+}
+
+function updatePrice() {
+  const service = document.getElementById("service").value;
+  const pages = document.getElementById("pages").value;
+  const showPages = service === "Printing" || service === "Photocopy";
+  document.getElementById("pagesGroup").style.display = showPages ? "block" : "none";
+  const amount = calculatePrice(service, pages);
+  document.getElementById("pricePreview").textContent =
+    amount ? "Total: ₦" + amount.toLocaleString() : "Price will be fixed after request";
+}
+document.getElementById("service").addEventListener("change", updatePrice);
+document.getElementById("pages").addEventListener("input", updatePrice);
+updatePrice();
+
 function showMsg(text, color) {
   const msg = document.getElementById("msg");
   msg.style.color = color;
@@ -63,8 +99,10 @@ auth.onAuthStateChanged(user => {
 
 async function submitTask() {
   const service = document.getElementById("service").value;
+  const pages = parseInt(document.getElementById("pages").value) || 1;
   const description = document.getElementById("description").value.trim();
   if (!description) { showMsg("Describe your task first.", "red"); return; }
+  const amount = calculatePrice(service, pages);
   const btn = document.getElementById("submitBtn");
   btn.disabled = true;
   showMsg("Submitting...", "black");
@@ -73,12 +111,13 @@ async function submitTask() {
       user_id: currentUser.uid,
       email: currentUser.email,
       service: service,
+      pages: (service === "Printing" || service === "Photocopy") ? pages : null,
       description: description,
-      status: "pending",
-      amount: null,
+      status: amount ? "awaiting_payment" : "quote_requested",
+      amount: amount,
       created_at: firebase.firestore.FieldValue.serverTimestamp()
     });
-    showMsg("Task submitted. We will set the price soon.", "green");
+    showMsg(amount ? "Task submitted. Tap Pay below." : "Task submitted. We will set the price soon.", "green");
     document.getElementById("description").value = "";
     loadOrders();
   } catch (e) {
@@ -101,8 +140,10 @@ async function loadOrders() {
         payBtn = '<br><button onclick="pay(\'' + o.id + '\')">Pay ₦' + Number(o.amount).toLocaleString() + '</button>';
       }
       const desc = String(o.description || "").replace(/</g, "&lt;");
+      const price = o.amount ? "<br>Price: ₦" + Number(o.amount).toLocaleString() : "";
+      const pages = o.pages ? "<br>Pages: " + o.pages : "";
       return '<div style="border:1px solid #ccc; padding:10px; margin-bottom:10px;">' +
-        '<b>' + o.service + '</b><br>' + desc +
+        '<b>' + o.service + '</b><br>' + desc + pages + price +
         '<br>Status: ' + o.status + payBtn + '</div>';
     }).join("");
   } catch (e) {
