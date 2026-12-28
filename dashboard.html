@@ -45,7 +45,7 @@
 
     async function init() {
       const { data: { session } } = await supabase.auth.getSession();
-      if (!session) return window.location.href = "login.html";
+      if (!session) return window.location.href = "index.html";
       currentUser = session.user;
       updateService();
       loadOrders();
@@ -116,7 +116,7 @@
 
     async function logout() {
       await supabase.auth.signOut();
-      window.location.href = "login.html";
+      window.location.href = "index.html";
     }
 
     init();
