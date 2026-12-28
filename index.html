@@ -20,22 +20,25 @@
     );
 
     async function sendLink() {
-      const email = document.getElementById("email").value.trim();
-      if (!email) return alert("Enter your email first");
-
-      const { error } = await supabase.auth.signInWithOtp({
-        email,
-        options: {
-          emailRedirectTo: window.location.origin + "/dashboard.html"
-        }
-      });
-
-      alert(error ? error.message : "Login link sent. Check your email and tap Sign in.");
-    }
-
-    supabase.auth.getSession().then(({ data }) => {
-      if (data.session) window.location.href = "dashboard.html";
+  const msg = document.getElementById("msg");
+  msg.style.color = "black";
+  msg.textContent = "Sending...";
+  try {
+    if (!window.supabase) throw new Error("Supabase library did not load");
+    const email = document.getElementById("email").value.trim();
+    if (!email) throw new Error("Enter your email first");
+    const { error } = await supabase.auth.signInWithOtp({
+      email,
+      options: { emailRedirectTo: window.location.origin + "/dashboard.html" }
     });
+    if (error) throw error;
+    msg.style.color = "green";
+    msg.textContent = "Check your email for the login link.";
+  } catch (e) {
+    msg.style.color = "red";
+    msg.textContent = e.message;
+  }
+}
   </script>
 </body>
 </html>
