@@ -160,7 +160,7 @@ async function pay(orderId) {
       body: JSON.stringify({ orderId: orderId, email: currentUser.email })
     });
     const data = await res.json();
-    if (data.authorization_url) window.location.href = data.authorization_url;
+    if (data.link) window.location.href = data.link;
     else showMsg(data.error || "Could not start payment.", "red");
   } catch (e) { showMsg(e.message, "red"); }
 }
