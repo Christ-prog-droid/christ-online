@@ -1,52 +1,62 @@
-import crypto from 'crypto';
-import admin from 'firebase-admin';
-
-export const config = { api: { bodyParser: false } };
-
-if (!admin.apps.length) {
-  admin.initializeApp({
-    credential: admin.credential.cert({
-      projectId: process.env.FIREBASE_PROJECT_ID,
-      clientEmail: process.env.FIREBASE_CLIENT_EMAIL,
-      privateKey: process.env.FIREBASE_PRIVATE_KEY?.replace(/\\n/g, '\n')
-    })
-  });
-}
+import crypto from "crypto";
+import { db, FieldValue } from "./_firebase.js";
 
 export default async function handler(req, res) {
-  if (req.method !== 'POST') return res.status(405).end();
+  if (req.method !== "POST") {
+    return res.status(405).json({ error: "Method not allowed" });
+  }
 
-  const chunks = [];
-  for await (const chunk of req) chunks.push(chunk);
-  const raw = Buffer.concat(chunks).toString();
+  const signature = req.headers["x-squad-encrypted-body"];
+  const hash = crypto
+    .createHmac("sha512", process.env.SQUAD_SECRET_KEY || "")
+    .update(JSON.stringify(req.body))
+    .digest("hex")
+    .toUpperCase();
 
-  const hash = crypto.createHmac('sha512', process.env.SQUAD_SECRET_KEY).update(raw).digest('hex');
-  if (hash !== req.headers['x-squad-encrypted-body']) return res.status(401).json({ error: 'Invalid signature' });
+  if (!signature || hash !== String(signature).toUpperCase()) {
+    console.error("Invalid Squad signature");
+    return res.status(401).json({ error: "Invalid signature" });
+  }
 
-  const event = JSON.parse(raw);
-  const body = event.Body || {};
-  const meta = body.meta || {};
-  const status = (body.transaction_status || event.Event || '').toLowerCase();
+  try {
+    const body = req.body?.Body || req.body?.body || req.body || {};
+    const event = req.body?.Event || req.body?.event || "";
+    const txRef = body.transaction_ref || body.TransactionRef || req.body?.TransactionRef || "";
+    const meta = body.meta || body.metadata || {};
+    const orderId = meta.order_id || txRef.split("_")[1];
+    const amountPaid = Number(body.amount || 0) / 100;
 
-  if (!status.includes('success') || !meta.user_id) return res.status(200).json({ received: true });
+    if (event && !String(event).toLowerCase().includes("success")) {
+      return res.status(200).json({ received: true, ignored: event });
+    }
+    if (!orderId) {
+      return res.status(200).json({ received: true, ignored: "no order id" });
+    }
 
-  const db = admin.firestore();
-  const snap = await db.collection('orders')
-    .where('user_id', '==', meta.user_id)
-    .where('status', '==', 'pending')
-    .get();
+    const ref = db.collection("orders").doc(orderId);
+    const snap = await ref.get();
+    if (!snap.exists) {
+      return res.status(200).json({ received: true, ignored: "order not found" });
+    }
 
-  if (snap.empty) return res.status(200).json({ received: true, note: 'No pending order' });
+    const order = snap.data();
+    if (order.status === "paid" || order.status === "completed") {
+      return res.status(200).json({ received: true, alreadyPaid: true });
+    }
+    if (amountPaid && Number(order.amount) > amountPaid) {
+      console.error("Underpayment", orderId, order.amount, amountPaid);
+      return res.status(200).json({ received: true, ignored: "underpaid" });
+    }
 
-  const order = snap.docs.sort((a, b) =>
-    (b.data().created_at?.toMillis?.() || 0) - (a.data().created_at?.toMillis?.() || 0)
-  )[0];
+    await ref.update({
+      status: "paid",
+      tx_ref: txRef,
+      paid_at: FieldValue.serverTimestamp()
+    });
 
-  await order.ref.update({
-    status: 'paid',
-    payment_ref: body.transaction_ref,
-    paid_at: admin.firestore.FieldValue.serverTimestamp()
-  });
-
-  return res.status(200).json({ received: true });
+    return res.status(200).json({ received: true });
+  } catch (e) {
+    console.error(e);
+    return res.status(500).json({ error: "Webhook failed" });
+  }
 }
