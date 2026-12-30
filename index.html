@@ -3,20 +3,30 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Christ Online</title>
+<title>Christ Online - Login</title>
+<style>
+  *{box-sizing:border-box;font-family:Arial,sans-serif}
+  body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#f5f6fa;padding:20px}
+  .card{background:#fff;width:100%;max-width:400px;padding:32px 24px;border-radius:16px;box-shadow:0 4px 24px rgba(0,0,0,.08)}
+  h2{margin:0 0 6px;text-align:center}
+  #subtitle{margin:0 0 24px;text-align:center;color:#666}
+  input{width:100%;padding:13px;margin-bottom:14px;border:1px solid #ddd;border-radius:10px;font-size:16px}
+  button{width:100%;padding:13px;border:0;border-radius:10px;background:#111;color:#fff;font-size:16px;cursor:pointer}
+  button:disabled{opacity:.6;cursor:not-allowed}
+  #switchLink{display:block;text-align:center;margin-top:18px;color:#111}
+  #msg{text-align:center;min-height:20px;font-size:14px}
+</style>
 </head>
-<body style="font-family: Arial; padding: 20px; max-width: 400px; margin: auto;">
-<h2>Christ Online</h2>
-<p id="subtitle">Welcome back</p>
-
-<input id="email" type="email" placeholder="Email" style="padding: 10px; width: 100%;">
-<br><br>
-<input id="password" type="password" placeholder="Password" style="padding: 10px; width: 100%;">
-<br><br>
-<button id="mainBtn" onclick="submitAuth()" style="padding: 10px 20px;">Login</button>
-<br><br>
-<a href="#" id="switchLink" onclick="switchMode(event)">No account? Create account</a>
-<p id="msg"></p>
+<body>
+<div class="card">
+  <h2>Christ Online</h2>
+  <p id="subtitle">Welcome back</p>
+  <input id="email" type="email" placeholder="Email" autocomplete="email">
+  <input id="password" type="password" placeholder="Password" autocomplete="current-password">
+  <button id="mainBtn" onclick="submitAuth()">Login</button>
+  <a href="#" id="switchLink" onclick="switchMode(event)">No account? Create account</a>
+  <p id="msg"></p>
+</div>
 
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
@@ -31,64 +41,67 @@ const firebaseConfig = {
 };
 firebase.initializeApp(firebaseConfig);
 const auth = firebase.auth();
-let isLogin = true;
 const ADMIN_EMAIL = "brainboostit@gmail.com";
+let isLogin = true;
+const $ = id => document.getElementById(id);
 
-function goHome(user) {
-  window.location.href = user.email === ADMIN_EMAIL ? "admin.html" : "dashboard.html";
-}
+function showMsg(text, color="red"){ $("msg").style.color=color; $("msg").textContent=text; }
+function goHome(user){ location.href = user.email === ADMIN_EMAIL ? "admin.html" : "dashboard.html"; }
 
 auth.onAuthStateChanged(user => {
-  if (!user) return;
-  if (user.email === ADMIN_EMAIL || user.emailVerified) goHome(user);
+  if (user && (user.email === ADMIN_EMAIL || user.emailVerified)) goHome(user);
 });
 
-function switchMode(e) {
+function switchMode(e){
   e.preventDefault();
   isLogin = !isLogin;
-  document.getElementById("mainBtn").textContent = isLogin ? "Login" : "Create Account";
-  document.getElementById("switchLink").textContent = isLogin ? "No account? Create account" : "Already have an account? Login";
-  document.getElementById("subtitle").textContent = isLogin ? "Welcome back" : "Create your account";
+  $("mainBtn").textContent = isLogin ? "Login" : "Create Account";
+  $("switchLink").textContent = isLogin ? "No account? Create account" : "Already have an account? Login";
+  $("subtitle").textContent = isLogin ? "Welcome back" : "Create your account";
+  showMsg("");
 }
 
-async function submitAuth() {
-  const email = document.getElementById("email").value.trim().toLowerCase();
-  const password = document.getElementById("password").value;
-  const msg = document.getElementById("msg");
-  if (!email || password.length < 6) {
-    msg.style.color = "red";
-    msg.textContent = "Enter email and a password of 6+ characters.";
-    return;
-  }
-  msg.style.color = "black";
-  msg.textContent = isLogin ? "Logging in..." : "Creating account...";
+async function submitAuth(){
+  const email = $("email").value.trim().toLowerCase();
+  const password = $("password").value;
+  if (!email || password.length < 6) return showMsg("Enter your email and a password of 6+ characters.");
+
+  $("mainBtn").disabled = true;
+  showMsg(isLogin ? "Logging in..." : "Creating account...", "black");
+
   try {
     if (isLogin) {
-      const cred = await auth.signInWithEmailAndPassword(email, password);
-      if (email !== ADMIN_EMAIL && !cred.user.emailVerified) {
-        await cred.user.sendEmailVerification();
+      const { user } = await auth.signInWithEmailAndPassword(email, password);
+      if (email !== ADMIN_EMAIL && !user.emailVerified) {
+        await user.sendEmailVerification();
         await auth.signOut();
-        msg.style.color = "red";
-        msg.textContent = "Verify your email first. We sent a new link to " + email;
-        return;
+        return showMsg("Verify your email first. We sent a new link to " + email);
       }
-      goHome(cred.user);
+      goHome(user);
     } else {
-      const cred = await auth.createUserWithEmailAndPassword(email, password);
+      const { user } = await auth.createUserWithEmailAndPassword(email, password);
       if (email !== ADMIN_EMAIL) {
-        await cred.user.sendEmailVerification();
+        await user.sendEmailVerification();
         await auth.signOut();
-        msg.style.color = "green";
-        msg.textContent = "Account created. Check " + email + " and click the verification link, then login.";
-        return;
+        return showMsg("Account created. Check " + email + ", click the verification link, then login.", "green");
       }
-      goHome(cred.user);
+      goHome(user);
     }
-  } catch (e) {
-    msg.style.color = "red";
-    msg.textContent = e.message.replace("Firebase: ", "");
+  } catch(e) {
+    const errors = {
+      "auth/invalid-credential": "Wrong email or password.",
+      "auth/email-already-in-use": "That email already has an account. Login instead.",
+      "auth/invalid-email": "Enter a valid email address.",
+      "auth/weak-password": "Password is too weak. Use 6+ characters.",
+      "auth/too-many-requests": "Too many attempts. Try again later."
+    };
+    showMsg(errors[e.code] || e.message.replace("Firebase: ", ""));
+  } finally {
+    $("mainBtn").disabled = false;
   }
 }
+
+document.addEventListener("keydown", e => { if (e.key === "Enter") submitAuth(); });
 </script>
 </body>
 </html>
