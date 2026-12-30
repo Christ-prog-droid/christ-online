@@ -137,7 +137,7 @@ async function loadOrders() {
     box.innerHTML = orders.map(function(o) {
       let payBtn = "";
       if (o.status === "awaiting_payment" && o.amount) {
-        payBtn = '<br><button onclick="pay(\'' + o.id + '\')">Pay ₦' + Number(o.amount).toLocaleString() + '</button>';
+        payBtn = '<br><button onclick="pay(\'' + o.id + '\',' + o.amount + ')">Pay ₦' + Number(o.amount).toLocaleString() + '</button>';
       }
       const desc = String(o.description || "").replace(/</g, "&lt;");
       const price = o.amount ? "<br>Price: ₦" + Number(o.amount).toLocaleString() : "";
@@ -151,13 +151,18 @@ async function loadOrders() {
   }
 }
 
-async function pay(orderId) {
+async function pay(orderId, amount) {
   showMsg("Opening payment...", "black");
   try {
     const res = await fetch("/api/create-payment", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ orderId: orderId, email: currentUser.email })
+      body: JSON.stringify({
+        orderId: orderId,
+        amount: amount,
+        user_id: currentUser.uid,
+        email: currentUser.email
+      })
     });
     const data = await res.json();
     if (data.link) window.location.href = data.link;
