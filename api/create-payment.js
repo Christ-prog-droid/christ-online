@@ -7,7 +7,8 @@ export default async function handler(req, res) {
 
   const { orderId } = req.body || {};
   if (!orderId) return res.status(400).json({ error: "Missing orderId" });
-  if (!process.env.SQUAD_SECRET_KEY) {
+
+  if (!process.env.PAYSTACK_SECRET_KEY) {
     return res.status(500).json({ error: "Payment is not configured" });
   }
 
@@ -23,33 +24,33 @@ export default async function handler(req, res) {
     if (!order.amount || Number(order.amount) <= 0) {
       return res.status(400).json({ error: "Price not set yet" });
     }
+    if (!order.email) {
+      return res.status(400).json({ error: "Customer email missing on order" });
+    }
 
     const tx_ref = `christ_${orderId}_${Date.now()}`;
-    const baseUrl = process.env.SQUAD_BASE_URL || "https://sandbox-api-d.squadco.com";
     const siteUrl = process.env.SITE_URL || "https://christ-online-indol.vercel.app";
 
-    const response = await fetch(`${baseUrl}/transaction/initiate`, {
+    const response = await fetch("https://api.paystack.co/transaction/initialize", {
       method: "POST",
       headers: {
-        Authorization: `Bearer ${process.env.SQUAD_SECRET_KEY}`,
+        Authorization: `Bearer ${process.env.PAYSTACK_SECRET_KEY}`,
         "Content-Type": "application/json"
       },
       body: JSON.stringify({
         email: order.email,
         amount: Math.round(Number(order.amount) * 100),
-        initiate_type: "inline",
         currency: "NGN",
-        transaction_ref: tx_ref,
+        reference: tx_ref,
         callback_url: `${siteUrl}/dashboard.html`,
-        payment_channels: ["card", "bank", "ussd", "transfer"],
-        metadata: { order_id: orderId, user_id: order.user_id || "" }
+        metadata: { orderId, user_id: order.user_id || "" }
       })
     });
 
     const data = await response.json().catch(() => ({}));
-    if (!response.ok || !data.data?.checkout_url) {
-      console.error("Squad error:", data);
-      return res.status(400).json({ error: "Could not start payment. Try again." });
+    if (!response.ok || !data.data?.authorization_url) {
+      console.error("Paystack error:", data);
+      return res.status(400).json({ error: data.message || "Could not start payment. Try again." });
     }
 
     await ref.update({
@@ -58,7 +59,7 @@ export default async function handler(req, res) {
       payment_started_at: FieldValue.serverTimestamp()
     });
 
-    return res.status(200).json({ link: data.data.checkout_url, tx_ref });
+    return res.status(200).json({ link: data.data.authorization_url, tx_ref });
   } catch (e) {
     console.error(e);
     return res.status(500).json({ error: "Could not start payment. Try again." });
