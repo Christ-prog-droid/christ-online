@@ -1,74 +1,42 @@
-const admin = require("firebase-admin");
+export default async function handler(req, res) {
+  if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
 
-if (!admin.apps.length) {
-  admin.initializeApp({
-    credential: admin.credential.cert({
-      projectId: process.env.FIREBASE_PROJECT_ID,
-      clientEmail: process.env.FIREBASE_CLIENT_EMAIL,
-      privateKey: process.env.FIREBASE_PRIVATE_KEY.replace(/\\n/g, "\n")
-    })
-  });
-}
+  const { email, user_id, plan } = req.body || {};
+  if (!email || !user_id || !plan) return res.status(400).json({ error: 'Missing email, user_id or plan' });
 
-const db = admin.firestore();
+  const prices = { monthly: 1600, yearly: 12000 }; // change to your prices
+  const amount = prices[plan];
+  if (!amount) return res.status(400).json({ error: 'Invalid plan' });
 
-module.exports = async (req, res) => {
-  if (req.method !== "POST") {
-    return res.status(405).json({ error: "Method not allowed" });
-  }
+  const tx_ref = `christ_${user_id}_${Date.now()}`;
+  const baseUrl = process.env.SQUAD_BASE_URL || 'https://sandbox-api-d.squadco.com';
 
   try {
-    const { orderId, email } = req.body;
-    if (!orderId || !email) {
-      return res.status(400).json({ error: "Missing orderId or email" });
-    }
-
-    const doc = await db.collection("orders").doc(orderId).get();
-    if (!doc.exists) {
-      return res.status(404).json({ error: "Order not found" });
-    }
-
-    const order = doc.data();
-    if (!order.amount || order.amount <= 0) {
-      return res.status(400).json({ error: "Price not set yet" });
-    }
-
-    const tx_ref = orderId + "_" + Date.now();
-    const origin = "https://" + req.headers.host;
-
-    const flwRes = await fetch("https://api.flutterwave.com/v3/payments", {
-      method: "POST",
+    const response = await fetch(`${baseUrl}/transaction/initiate`, {
+      method: 'POST',
       headers: {
-        Authorization: "Bearer " + process.env.FLUTTERWAVE_SECRET_KEY,
-        "Content-Type": "application/json"
+        Authorization: `Bearer ${process.env.SQUAD_SECRET_KEY}`,
+        'Content-Type': 'application/json'
       },
       body: JSON.stringify({
-        tx_ref: tx_ref,
-        amount: Number(order.amount),
-        currency: "NGN",
-        redirect_url: origin + "/dashboard.html",
-        payment_options: "card,banktransfer",
-        customer: { email: email },
-        meta: { orderId: orderId },
-        customizations: {
-          title: "Christ Online",
-          description: order.service || "Task payment"
-        }
+        email,
+        amount: amount * 100, // Squad uses kobo
+        initiate_type: 'inline',
+        currency: 'NGN',
+        transaction_ref: tx_ref,
+        callback_url: 'https://christ-online-indol.vercel.app/dashboard.html',
+        payment_channels: ['card', 'bank', 'ussd', 'transfer'],
+        metadata: { user_id, plan }
       })
     });
 
-    const data = await flwRes.json();
-    if (data.status !== "success") {
-      return res.status(400).json({ error: data.message || "Flutterwave error" });
+    const data = await response.json();
+    if (!response.ok || !data.data?.checkout_url) {
+      return res.status(400).json({ error: data.message || 'Squad payment failed', data });
     }
 
-    await db.collection("orders").doc(orderId).update({
-      payment_reference: tx_ref,
-      status: "awaiting_payment"
-    });
-
-    return res.status(200).json({ link: data.data.link });
+    return res.status(200).json({ checkout_url: data.data.checkout_url, tx_ref });
   } catch (e) {
     return res.status(500).json({ error: e.message });
   }
-};
+}
