@@ -1,6 +1,17 @@
 import crypto from 'crypto';
+import admin from 'firebase-admin';
 
 export const config = { api: { bodyParser: false } };
+
+if (!admin.apps.length) {
+  admin.initializeApp({
+    credential: admin.credential.cert({
+      projectId: process.env.FIREBASE_PROJECT_ID,
+      clientEmail: process.env.FIREBASE_CLIENT_EMAIL,
+      privateKey: process.env.FIREBASE_PRIVATE_KEY?.replace(/\\n/g, '\n')
+    })
+  });
+}
 
 export default async function handler(req, res) {
   if (req.method !== 'POST') return res.status(405).end();
@@ -13,31 +24,29 @@ export default async function handler(req, res) {
   if (hash !== req.headers['x-squad-encrypted-body']) return res.status(401).json({ error: 'Invalid signature' });
 
   const event = JSON.parse(raw);
-  const body = event.Body || event.data || {};
-  const meta = body.meta || body.metadata || {};
-  const status = (body.transaction_status || body.status || event.Event || '').toLowerCase();
+  const body = event.Body || {};
+  const meta = body.meta || {};
+  const status = (body.transaction_status || event.Event || '').toLowerCase();
 
-  if (!status.includes('success')) return res.status(200).json({ received: true });
-  if (!meta.user_id) return res.status(200).json({ received: true, note: 'No user_id' });
+  if (!status.includes('success') || !meta.user_id) return res.status(200).json({ received: true });
 
-  const days = meta.plan === 'yearly' ? 365 : 30;
-  const expires = new Date(Date.now() + days * 24 * 60 * 60 * 1000).toISOString();
+  const db = admin.firestore();
+  const snap = await db.collection('orders')
+    .where('user_id', '==', meta.user_id)
+    .where('status', '==', 'pending')
+    .get();
 
-  const r = await fetch(`${process.env.SUPABASE_URL}/rest/v1/profiles?id=eq.${meta.user_id}`, {
-    method: 'PATCH',
-    headers: {
-      apikey: process.env.SUPABASE_SERVICE_ROLE_KEY,
-      Authorization: `Bearer ${process.env.SUPABASE_SERVICE_ROLE_KEY}`,
-      'Content-Type': 'application/json',
-      Prefer: 'return=minimal'
-    },
-    body: JSON.stringify({
-      plan: meta.plan,
-      subscription_status: 'active',
-      subscription_expires_at: expires
-    })
+  if (snap.empty) return res.status(200).json({ received: true, note: 'No pending order' });
+
+  const order = snap.docs.sort((a, b) =>
+    (b.data().created_at?.toMillis?.() || 0) - (a.data().created_at?.toMillis?.() || 0)
+  )[0];
+
+  await order.ref.update({
+    status: 'paid',
+    payment_ref: body.transaction_ref,
+    paid_at: admin.firestore.FieldValue.serverTimestamp()
   });
 
-  if (!r.ok) return res.status(500).json({ error: await r.text() });
   return res.status(200).json({ received: true });
 }
