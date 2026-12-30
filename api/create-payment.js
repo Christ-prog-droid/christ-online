@@ -38,10 +38,10 @@ export default async function handler(req, res) {
 
     if (!response.ok || !data.data?.checkout_url) {
       return res.status(400).json({
-        error: data.message || 'Squad payment failed'
+        error: JSON.stringify(data)
       });
     }
-
+    
     return res.status(200).json({
       link: data.data.checkout_url,
       tx_ref: tx_ref
