@@ -4,45 +4,58 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Christ Online - Dashboard</title>
+<style>
+  *{box-sizing:border-box;font-family:Arial,sans-serif}
+  body{margin:0;background:#f5f6fa;padding:20px}
+  .wrap{max-width:640px;margin:auto}
+  .card{background:#fff;padding:24px;border-radius:16px;box-shadow:0 4px 24px rgba(0,0,0,.08);margin-bottom:16px}
+  .row{display:flex;justify-content:space-between;align-items:center;gap:12px}
+  .muted{color:#666;word-break:break-all}
+  select,input,textarea{width:100%;padding:13px;margin:8px 0 16px;border:1px solid #ddd;border-radius:10px;font-size:16px}
+  textarea{height:90px;resize:vertical}
+  button{padding:12px 18px;border:0;border-radius:10px;background:#111;color:#fff;cursor:pointer;font-size:15px}
+  button:disabled{opacity:.6;cursor:not-allowed}
+  .full{width:100%}
+  #pricePreview{font-weight:bold;font-size:18px}
+  .order{border:1px solid #e5e5e5;border-radius:12px;padding:14px;margin-bottom:12px}
+  .status{display:inline-block;background:#f0f0f0;padding:4px 10px;border-radius:20px;font-size:13px;margin-top:8px}
+</style>
 </head>
-<body style="font-family: Arial; padding: 20px; max-width: 600px; margin: auto;">
-<h2>Christ Online</h2>
-<p id="welcome"></p>
-<button onclick="logout()">Logout</button>
+<body>
+<div class="wrap">
+  <div class="card">
+    <div class="row">
+      <div><h2 style="margin:0">Christ Online</h2><p class="muted" id="welcome">Loading...</p></div>
+      <button onclick="logout()">Logout</button>
+    </div>
+  </div>
 
-<h3>Submit a Task</h3>
-<select id="service" style="padding: 10px; width: 100%;">
-  <option>Printing</option>
-  <option>Photocopy</option>
-  <option>Scanning</option>
-  <option>Lamination</option>
-  <option>Online Registration</option>
-  <option>CAC Registration</option>
-  <option>Banner</option>
-  <option>Assignment</option>
-  <option>Opay Cards</option>
-  <option>Graphics</option>
-  <option>Binding</option>
-  <option>Typing</option>
-  <option>Other</option>
-</select>
-<br><br>
+  <div class="card">
+    <h3>Submit a Task</h3>
+    <label>Service</label>
+    <select id="service">
+      <option>Printing</option><option>Photocopy</option><option>Scanning</option>
+      <option>Lamination</option><option>Online Registration</option><option>CAC Registration</option>
+      <option>Banner</option><option>Assignment</option><option>Opay Cards</option>
+      <option>Graphics</option><option>Binding</option><option>Typing</option><option>Other</option>
+    </select>
 
-<div id="pagesGroup">
-  <label>Number of pages</label>
-  <input type="number" id="pages" value="1" min="1" style="padding:10px; width:100%;">
-  <br><br>
+    <div id="pagesGroup">
+      <label>Number of pages</label>
+      <input type="number" id="pages" value="1" min="1">
+    </div>
+
+    <p id="pricePreview"></p>
+    <textarea id="description" placeholder="Describe your task"></textarea>
+    <button class="full" id="submitBtn" onclick="submitTask()">Submit Task</button>
+    <p id="msg"></p>
+  </div>
+
+  <div class="card">
+    <h3>My Tasks</h3>
+    <div id="orders">Loading...</div>
+  </div>
 </div>
-
-<p id="pricePreview" style="font-weight:bold;"></p>
-
-<textarea id="description" placeholder="Describe your task" style="padding: 10px; width: 100%; height: 80px;"></textarea>
-<br><br>
-<button id="submitBtn" onclick="submitTask()" style="padding: 10px 20px;">Submit Task</button>
-<p id="msg"></p>
-
-<h3>My Tasks</h3>
-<div id="orders">Loading...</div>
 
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
@@ -57,12 +70,14 @@ const firebaseConfig = {
   appId: "1:881876242960:web:84b7d4266ee44919043095"
 };
 firebase.initializeApp(firebaseConfig);
-const auth = firebase.auth();
-const db = firebase.firestore();
+const auth = firebase.auth(), db = firebase.firestore();
+const ADMIN_EMAIL = "brainboostit@gmail.com";
 let currentUser = null;
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 
-function calculatePrice(service, pages) {
-  pages = parseInt(pages) || 1;
+function calculatePrice(service, pages){
+  pages = Math.max(1, parseInt(pages) || 1);
   if (service === "Printing") return Math.floor(pages/5)*450 + (pages%5)*100;
   if (service === "Photocopy") return Math.floor(pages/5)*200 + (pages%5)*50;
   if (service === "Lamination") return 500;
@@ -71,109 +86,87 @@ function calculatePrice(service, pages) {
   return null;
 }
 
-function updatePrice() {
-  const service = document.getElementById("service").value;
-  const pages = document.getElementById("pages").value;
-  const showPages = service === "Printing" || service === "Photocopy";
-  document.getElementById("pagesGroup").style.display = showPages ? "block" : "none";
-  const amount = calculatePrice(service, pages);
-  document.getElementById("pricePreview").textContent =
-    amount ? "Total: ₦" + amount.toLocaleString() : "Price will be fixed after request";
+function updatePrice(){
+  const service = $("service").value;
+  $("pagesGroup").style.display = ["Printing","Photocopy"].includes(service) ? "block" : "none";
+  const amount = calculatePrice(service, $("pages").value);
+  $("pricePreview").textContent = amount ? "Total: ₦" + amount.toLocaleString() : "Price will be fixed after request";
 }
-document.getElementById("service").addEventListener("change", updatePrice);
-document.getElementById("pages").addEventListener("input", updatePrice);
+$("service").addEventListener("change", updatePrice);
+$("pages").addEventListener("input", updatePrice);
 updatePrice();
 
-function showMsg(text, color) {
-  const msg = document.getElementById("msg");
-  msg.style.color = color;
-  msg.textContent = text;
-}
+function showMsg(text, color="red"){ $("msg").style.color=color; $("msg").textContent=text; }
 
-auth.onAuthStateChanged(user => {
-  if (!user) { window.location.href = "index.html"; return; }
+auth.onAuthStateChanged(async user => {
+  if (!user || (user.email !== ADMIN_EMAIL && !user.emailVerified)) return location.href = "index.html";
+  if (user.email === ADMIN_EMAIL) return location.href = "admin.html";
   currentUser = user;
-  document.getElementById("welcome").textContent = "Welcome, " + user.email;
+  $("welcome").textContent = "Welcome, " + user.email;
+  await db.collection("users").doc(user.uid).set(
+    { email:user.email, lastLogin:firebase.firestore.FieldValue.serverTimestamp() }, { merge:true }
+  ).catch(()=>{});
   loadOrders();
 });
 
-async function submitTask() {
-  const service = document.getElementById("service").value;
-  const pages = parseInt(document.getElementById("pages").value) || 1;
-  const description = document.getElementById("description").value.trim();
-  if (!description) { showMsg("Describe your task first.", "red"); return; }
+async function submitTask(){
+  const service = $("service").value;
+  const pages = Math.max(1, parseInt($("pages").value) || 1);
+  const description = $("description").value.trim();
+  if (!description) return showMsg("Describe your task first.");
   const amount = calculatePrice(service, pages);
-  const btn = document.getElementById("submitBtn");
-  btn.disabled = true;
+
+  $("submitBtn").disabled = true;
   showMsg("Submitting...", "black");
   try {
     await db.collection("orders").add({
-      user_id: currentUser.uid,
-      email: currentUser.email,
-      service: service,
-      pages: (service === "Printing" || service === "Photocopy") ? pages : null,
-      description: description,
+      user_id: currentUser.uid, email: currentUser.email, service,
+      pages: ["Printing","Photocopy"].includes(service) ? pages : null,
+      description, amount,
       status: amount ? "awaiting_payment" : "quote_requested",
-      amount: amount,
       created_at: firebase.firestore.FieldValue.serverTimestamp()
     });
     showMsg(amount ? "Task submitted. Tap Pay below." : "Task submitted. We will set the price soon.", "green");
-    document.getElementById("description").value = "";
+    $("description").value = "";
     loadOrders();
-  } catch (e) {
-    showMsg(e.message, "red");
-  }
-  btn.disabled = false;
+  } catch(e){ showMsg(e.message); }
+  finally { $("submitBtn").disabled = false; }
 }
 
-async function loadOrders() {
-  const box = document.getElementById("orders");
+async function loadOrders(){
+  const box = $("orders");
   try {
-    const snap = await db.collection("orders").where("user_id", "==", currentUser.uid).get();
-    if (snap.empty) { box.textContent = "No tasks yet."; return; }
-    let orders = [];
-    snap.forEach(doc => orders.push({ id: doc.id, ...doc.data() }));
-    orders.sort((a,b) => (b.created_at?.seconds || 0) - (a.created_at?.seconds || 0));
-    box.innerHTML = orders.map(function(o) {
-      let payBtn = "";
-      if (o.status === "awaiting_payment" && o.amount) {
-        payBtn = '<br><button onclick="pay(\'' + o.id + '\',' + o.amount + ')">Pay ₦' + Number(o.amount).toLocaleString() + '</button>';
-      }
-      const desc = String(o.description || "").replace(/</g, "&lt;");
-      const price = o.amount ? "<br>Price: ₦" + Number(o.amount).toLocaleString() : "";
-      const pages = o.pages ? "<br>Pages: " + o.pages : "";
-      return '<div style="border:1px solid #ccc; padding:10px; margin-bottom:10px;">' +
-        '<b>' + o.service + '</b><br>' + desc + pages + price +
-        '<br>Status: ' + o.status + payBtn + '</div>';
-    }).join("");
-  } catch (e) {
-    box.textContent = e.message;
-  }
+    const snap = await db.collection("orders").where("user_id","==",currentUser.uid).get();
+    if (snap.empty) return box.textContent = "No tasks yet.";
+    const orders = snap.docs.map(d => ({ id:d.id, ...d.data() }))
+      .sort((a,b) => (b.created_at?.seconds||0) - (a.created_at?.seconds||0));
+
+    box.innerHTML = orders.map(o => `
+      <div class="order">
+        <b>${esc(o.service)}</b><br>${esc(o.description)}
+        ${o.pages ? `<br>Pages: ${esc(o.pages)}` : ""}
+        ${o.amount ? `<br>Price: ₦${Number(o.amount).toLocaleString()}` : ""}
+        <br><span class="status">${esc(o.status)}</span>
+        ${o.status === "awaiting_payment" && o.amount
+          ? `<br><br><button onclick="pay('${o.id}')">Pay ₦${Number(o.amount).toLocaleString()}</button>` : ""}
+      </div>`).join("");
+  } catch(e){ box.textContent = e.message; }
 }
 
-async function pay(orderId, amount) {
+async function pay(orderId){
   showMsg("Opening payment...", "black");
   try {
     const res = await fetch("/api/create-payment", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        orderId: orderId,
-        amount: amount,
-        user_id: currentUser.uid,
-        email: currentUser.email
-      })
+      method:"POST", headers:{"Content-Type":"application/json"},
+      body: JSON.stringify({ orderId })
     });
     const data = await res.json();
-    if (data.link) window.location.href = data.link;
-    else showMsg(data.error || "Could not start payment.", "red");
-  } catch (e) { showMsg(e.message, "red"); }
+    if (data.link) location.href = data.link;
+    else showMsg(data.error || "Could not start payment.");
+  } catch(e){ showMsg(e.message); }
 }
 
-async function logout() {
-  await auth.signOut();
-  window.location.href = "index.html";
-}
+async function logout(){ await auth.signOut(); location.href = "index.html"; }
 </script>
 </body>
 </html>
