@@ -1,1 +1,6 @@
-import { db, FieldValue } from "./_firebase.js";
+{
+  "type": "module",
+  "dependencies": {
+    "firebase-admin": "^12.0.0"
+  }
+}
