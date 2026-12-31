@@ -1,5 +1,5 @@
 import crypto from "crypto";
-import { db, FieldValue } from "./_firebase.js";
+import { getDb, FieldValue } from "./_firebase.js";
 
 export default async function handler(req, res) {
   if (req.method !== "POST") {
@@ -34,7 +34,7 @@ export default async function handler(req, res) {
       return res.status(200).json({ received: true, ignored: "no order id" });
     }
 
-    const ref = db.collection("orders").doc(orderId);
+    const ref = getDb().collection("orders").doc(orderId);
     const snap = await ref.get();
     if (!snap.exists) {
       return res.status(200).json({ received: true, ignored: "order not found" });

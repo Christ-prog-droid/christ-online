@@ -1,4 +1,4 @@
-import { db, FieldValue } from "./_firebase.js";
+import { getDb, FieldValue } from "./_firebase.js";
 
 export default async function handler(req, res) {
   if (req.method !== "POST") {
@@ -12,7 +12,12 @@ export default async function handler(req, res) {
     return res.status(500).json({ error: "Payment is not configured" });
   }
 
+  if (typeof orderId !== "string" || !/^[A-Za-z0-9_-]{1,128}$/.test(orderId)) {
+    return res.status(400).json({ error: "Invalid orderId" });
+  }
+
   try {
+    const db = getDb();
     const ref = db.collection("orders").doc(orderId);
     const snap = await ref.get();
     if (!snap.exists) return res.status(404).json({ error: "Order not found" });
@@ -62,6 +67,9 @@ export default async function handler(req, res) {
     return res.status(200).json({ link: data.data.authorization_url, tx_ref });
   } catch (e) {
     console.error(e);
+    if (e.code === "FIREBASE_CONFIG") {
+      return res.status(503).json({ error: "Payments are temporarily unavailable. Please try again later." });
+    }
     return res.status(500).json({ error: "Could not start payment. Try again." });
   }
 }

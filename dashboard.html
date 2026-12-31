@@ -53,6 +53,7 @@
 
   <div class="card">
     <h3>My Tasks</h3>
+    <p id="payMsg" role="status" aria-live="polite"></p>
     <div id="orders">Loading...</div>
   </div>
 </div>
@@ -153,17 +154,29 @@ async function loadOrders(){
   } catch(e){ box.textContent = e.message; }
 }
 
+function showPayMsg(text, color="red"){ $("payMsg").style.color=color; $("payMsg").textContent=text; }
+
+async function readJson(res){
+  const text = await res.text();
+  try { return JSON.parse(text); }
+  catch {
+    return { error: res.ok
+      ? "Unexpected response from the server. Please try again."
+      : `Server error (${res.status}). Please try again in a few minutes.` };
+  }
+}
+
 async function pay(orderId){
-  showMsg("Opening payment...", "black");
+  showPayMsg("Opening payment...", "black");
   try {
     const res = await fetch("/api/create-payment", {
       method:"POST", headers:{"Content-Type":"application/json"},
       body: JSON.stringify({ orderId })
     });
-    const data = await res.json();
-    if (data.link) location.href = data.link;
-    else showMsg(data.error || "Could not start payment.");
-  } catch(e){ showMsg(e.message); }
+    const data = await readJson(res);
+    if (res.ok && data.link) location.href = data.link;
+    else showPayMsg(data.error || "Could not start payment.");
+  } catch(e){ showPayMsg("Network error. Check your connection and try again."); }
 }
 
 async function logout(){ await auth.signOut(); location.href = "index.html"; }
