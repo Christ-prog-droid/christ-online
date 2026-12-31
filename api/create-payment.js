@@ -1,5 +1,17 @@
 import { getDb, FieldValue } from "./_firebase.js";
 
+const MAX_PAGES = 10000;
+
+export function fixedPrice(service, pages) {
+  const count = Math.min(MAX_PAGES, Math.max(1, parseInt(pages, 10) || 1));
+  if (service === "Printing") return Math.floor(count / 5) * 450 + (count % 5) * 100;
+  if (service === "Photocopy") return Math.floor(count / 5) * 200 + (count % 5) * 50;
+  if (service === "Lamination") return 500;
+  if (service === "Online Registration") return 1600;
+  if (service === "Scanning") return 150;
+  return null;
+}
+
 export default async function handler(req, res) {
   if (req.method !== "POST") {
     return res.status(405).json({ error: "Method not allowed" });
@@ -26,7 +38,9 @@ export default async function handler(req, res) {
     if (order.status === "paid" || order.status === "completed") {
       return res.status(400).json({ error: "This order is already paid" });
     }
-    if (!order.amount || Number(order.amount) <= 0) {
+    const serverPrice = fixedPrice(order.service, order.pages);
+    const amount = serverPrice ?? Number(order.amount);
+    if (!Number.isFinite(amount) || amount <= 0) {
       return res.status(400).json({ error: "Price not set yet" });
     }
     if (!order.email) {
@@ -44,7 +58,7 @@ export default async function handler(req, res) {
       },
       body: JSON.stringify({
         email: order.email,
-        amount: Math.round(Number(order.amount) * 100),
+        amount: Math.round(amount * 100),
         currency: "NGN",
         reference: tx_ref,
         callback_url: `${siteUrl}/dashboard.html`,
@@ -60,6 +74,7 @@ export default async function handler(req, res) {
 
     await ref.update({
       tx_ref,
+      amount,
       status: "awaiting_payment",
       payment_started_at: FieldValue.serverTimestamp()
     });
