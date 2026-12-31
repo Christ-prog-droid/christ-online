@@ -4,6 +4,9 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Christ Online - Admin</title>
+<link rel="manifest" href="/manifest.json">
+<meta name="theme-color" content="#050b14">
+<link rel="apple-touch-icon" href="/icon-192.png">
 <style>
   *{box-sizing:border-box;font-family:Arial,sans-serif}
   body{margin:0;background:#f5f6fa;padding:20px}
@@ -135,6 +138,11 @@ async function setStatus(id, status){
 }
 
 async function logout(){ await auth.signOut(); location.href = "index.html"; }
+</script>
+<script>
+if ("serviceWorker" in navigator) {
+  navigator.serviceWorker.register("/sw.js");
+}
 </script>
 </body>
 </html>
