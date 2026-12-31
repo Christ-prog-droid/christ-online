@@ -83,9 +83,9 @@ function calculatePrice(service, pages){
   pages = Math.max(1, parseInt(pages) || 1);
   if (service === "Printing") return Math.floor(pages/5)*450 + (pages%5)*100;
   if (service === "Photocopy") return Math.floor(pages/5)*200 + (pages%5)*50;
-  if (service === "Lamination") return 500;
-  if (service === "Online Registration") return 1600;
-  if (service === "Scanning") return 150;
+  if (service === "Lamination") return 500 * pages;
+  if (service === "Online Registration") return 1600 * pages;
+  if (service === "Scanning") return 150 * pages;
   return null;
 }
 
