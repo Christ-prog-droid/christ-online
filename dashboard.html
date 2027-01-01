@@ -93,7 +93,6 @@ function updatePrice(){
   const service = $("service").value;
   $("pagesGroup").style.display = "block";
   const amount = calculatePrice(service, $("pages").value);
-  const amount = calculatePrice(service, $("pages").value);
   $("pricePreview").textContent = amount ? "Total: ₦" + amount.toLocaleString() : "Price will be fixed after request";
 }
 $("service").addEventListener("change", updatePrice);
@@ -125,7 +124,7 @@ async function submitTask(){
   try {
     await db.collection("orders").add({
       user_id: currentUser.uid, email: currentUser.email, service,
-      pages: ["Printing","Photocopy"].includes(service) ? pages : null,
+      pages: pages,
       description, amount,
       status: amount ? "awaiting_payment" : "quote_requested",
       created_at: firebase.firestore.FieldValue.serverTimestamp()
