@@ -44,7 +44,7 @@
     </select>
 
     <div id="pagesGroup">
-      <label>Number of pages</label>
+      <label>Number of pages / quantity</label>
       <input type="number" id="pages" value="1" min="1">
     </div>
 
@@ -83,15 +83,16 @@ function calculatePrice(service, pages){
   pages = Math.max(1, parseInt(pages) || 1);
   if (service === "Printing") return Math.floor(pages/5)*450 + (pages%5)*100;
   if (service === "Photocopy") return Math.floor(pages/5)*200 + (pages%5)*50;
-  if (service === "Lamination") return Math.floor(pages/5)*2500 + (pages%5)*500;
-  if (service === "Online Registration") return Math.floor(pages/5)*9600 + (pages%5)*1600;
-  if (service === "Scanning") return Math.floor(pages/5)*900 + (pages%5)*150;
+  if (service === "Lamination") return 500 * pages;
+  if (service === "Online Registration") return 1600 * pages;
+  if (service === "Scanning") return 150 * pages;
   return null;
 }
 
 function updatePrice(){
   const service = $("service").value;
-  $("pagesGroup").style.display = ["Printing","Photocopy"].includes(service) ? "block" : "none";
+  $("pagesGroup").style.display = "block";
+  const amount = calculatePrice(service, $("pages").value);
   const amount = calculatePrice(service, $("pages").value);
   $("pricePreview").textContent = amount ? "Total: ₦" + amount.toLocaleString() : "Price will be fixed after request";
 }
